@@ -51,7 +51,7 @@ const ls=k=>{try{return localStorage.getItem(k)}catch{return null}},lset=(k,v)=>
 const box=()=>ls('remember')==='0'?sessionStorage:localStorage;
 const store={getItem:k=>{try{return box().getItem(k)}catch{return null}},setItem:(k,v)=>{try{box().setItem(k,v)}catch{}},removeItem:k=>{try{localStorage.removeItem(k);sessionStorage.removeItem(k)}catch{}}};
 const sb=supabase.createClient(C.url,C.key,{auth:{storage:store,detectSessionInUrl:false}});
-let me=null,uid=null,classes=[],items={},settings=null,tab='give',target,period,picked=0,timer;
+let me=null,uid=null,classes=[],items={},settings=null,tab='give',mode='class',picks=[],pot=false,period,picked=0,timer;
 
 const ko=e=>{const s=e?.message||String(e);
  if(/[가-힣]/.test(s))return s;
@@ -111,34 +111,52 @@ async function logout(){await sb.auth.signOut({scope:'local'});me=null;lset('sin
 
 /* 스탬프 주기 */
 function nowPeriod(){const n=new Date(),x=n.getHours()*60+n.getMinutes()+5;let p=1;C.periods.forEach((s,i)=>{const[h,mi]=s.split(':').map(Number);if(x>=h*60+mi)p=i+1});return p}
+// 선택과목에서 고른 반은 요일과 교시별로 이 기기에 기억한다(시간표는 매주 같으므로)
+const elKey=()=>`el-${new Date().getDay()}-${period}`;
+function recall(){if(mode!=='elective')return;let v=null;try{v=JSON.parse(ls(elKey()))}catch{}pot=!!v?.pot;picks=(v?.c||[]).filter(i=>classes.some(c=>c.id===i))}
+const label=l=>l.map(id=>classes.find(c=>c.id===id)?.class_no).sort((x,y)=>x-y).join('·')+'반';
 async function give(){
  const teach=me.position!=='vice'||me.is_admin;
- if(Date.now()-picked>15*6e4)period=nowPeriod(); // 직접 고른 교시는 15분 동안 유지
- const[a,b]=await Promise.all([teach&&target!==undefined?rpc('today_status',{p_class_id:target,p_period:period}):[],me.is_homeroom?rpc('today_status',{p_class_id:me.class_id}):[]]);
- const done=(l,c)=>l.find(x=>x.item===c);
- const btn=(c,l,tg)=>{const d=done(l,c);return `<button class="${d?'':'go'}" data-give="${c}" data-t="${tg??''}" ${d?'disabled':''}>${esc(items[c].name)}<small>${d?`지급함 (${esc(d.teacher_name)})`:`+${f(items[c].amount)}개`}</small></button>`};
+ if(Date.now()-picked>15*6e4){const n=nowPeriod();if(n!==period){period=n;recall()}} // 직접 고른 교시는 15분 동안 유지
+ const ready=pot||picks.length>0,sel=pot?[]:picks;
+ const[a,b]=await Promise.all([teach&&ready?rpc('lesson_status',{p_classes:sel,p_period:period}):[],me.is_homeroom?rpc('today_status',{p_class_id:me.class_id}):[]]);
+ const lesson=c=>{const l=a.filter(x=>x.item===c),my=l.some(x=>x.mine),got=l.filter(x=>!x.mine),all=!pot&&got.length>=sel.length,off=my||all;
+  const note=my?'이 교시에 지급함':all?`이미 받음 (${esc(got[0].teacher_name)})`:`+${f(items[c].amount)}개${got.length?`<br>${got.map(x=>x.class_no).join('·')}반은 이미 받음`:''}`;
+  return `<button class="${off?'':'go'}" data-les="${c}" ${off?'disabled':''}>${esc(items[c].name)}<small>${note}</small></button>`};
+ const btn=c=>{const d=b.find(x=>x.item===c);return `<button class="${d?'':'go'}" data-give="${c}" ${d?'disabled':''}>${esc(items[c].name)}<small>${d?`지급함 (${esc(d.teacher_name)})`:`+${f(items[c].amount)}개`}</small></button>`};
+ const el=mode==='elective',mineCls=classes.filter(c=>c.grade===C.grade);
  m.innerHTML=`${teach?`<section><h2>수업 스탬프</h2>
  <div class="row" role="group" aria-label="교시">${C.periods.map((_,i)=>`<button data-p="${i+1}" aria-pressed="${period===i+1}">${i+1}교시</button>`).join('')}</div>
- <h3>어느 수업인가요?</h3><div class="grid">${classes.filter(c=>c.grade===C.grade).map(c=>`<button data-c="${c.id}" aria-pressed="${target===c.id}">${c.class_no}반</button>`).join('')}<button class="wide" data-c="" aria-pressed="${target===null}">선택과목 (공동 적립)</button></div>
- ${target===undefined?'<p class="sub" style="margin-top:12px">학급이나 선택과목을 고르면 버튼이 나옵니다.</p>':`<div class="big">${btn('seat',a,target)}${btn('stay',a,target)}</div>
+ <h3>어떤 수업인가요?</h3><div class="big" style="margin:0 0 12px"><button data-m="class" aria-pressed="${!el}" style="min-height:52px">학급 수업</button><button data-m="elective" aria-pressed="${el}" style="min-height:52px">선택과목</button></div>
+ ${el?'<p>이 수업을 듣는 <b>반을 모두</b> 고르세요. 다음 주 같은 교시에 자동으로 다시 선택됩니다.</p>':''}
+ <div class="grid">${mineCls.map(c=>`<button data-c="${c.id}" aria-pressed="${!pot&&picks.includes(c.id)}">${c.class_no}반</button>`).join('')}${el?`<button class="wide" data-pot aria-pressed="${pot}">2학년 전체 (공동 적립)</button>`:''}</div>
+ ${!ready?'<p class="sub" style="margin-top:12px">반을 고르면 버튼이 나옵니다.</p>':`<div class="big">${lesson('seat')}${lesson('stay')}</div>
+ ${el&&!pot?`<p style="margin-top:12px">${label(picks)}이 각각 받습니다.</p>`:''}
  <p class="sub" style="margin-top:12px">착석: 들어갔을 때 모두 앉아 있음<br>자리 지킴: 이유 없이 나간 학생이 없음. 말하고 화장실에 다녀온 경우는 괜찮습니다.</p>`}</section>`:''}
- ${me.is_homeroom?`<section><h2>우리 반 (${cls(me.class_id)})</h2><div class="big three">${['attend','uniform','clean'].map(c=>btn(c,b,me.class_id)).join('')}</div></section>`:''}
+ ${me.is_homeroom?`<section><h2>우리 반 (${cls(me.class_id)})</h2><div class="big three">${['attend','uniform','clean'].map(btn).join('')}</div></section>`:''}
  <section><h2>특별 스탬프 +${f(items.special.amount)}개</h2><form id="sp"><label for="sc">학급</label><select id="sc" required>${clsOpts()}</select><label for="sr">사유</label><input id="sr" maxlength="60" required placeholder="예: 체육대회 뒷정리를 함께함"><p class="sub" style="margin-top:6px">학생 이름은 쓰지 마세요. 한 학급은 한 달에 2번까지 받습니다.</p><button class="go">지급하기</button></form></section>`;
- m.querySelectorAll('[data-p]').forEach(x=>x.onclick=()=>{period=+x.dataset.p;picked=Date.now();act(x,give)});
- m.querySelectorAll('[data-c]').forEach(x=>x.onclick=()=>{target=x.dataset.c?+x.dataset.c:null;act(x,give)});
- m.querySelectorAll('[data-give]').forEach(x=>x.onclick=()=>send(x,x.dataset.give,x.dataset.t?+x.dataset.t:null));
+ m.querySelectorAll('[data-p]').forEach(x=>x.onclick=()=>{period=+x.dataset.p;picked=Date.now();recall();act(x,give)});
+ m.querySelectorAll('[data-m]').forEach(x=>x.onclick=()=>{if(mode===x.dataset.m)return;mode=x.dataset.m;picks=[];pot=false;recall();act(x,give)});
+ m.querySelectorAll('[data-c]').forEach(x=>x.onclick=()=>{const i=+x.dataset.c;if(!el)picks=[i];else{pot=false;picks=picks.includes(i)?picks.filter(y=>y!==i):[...picks,i]}act(x,give)});
+ if(el)m.querySelector('[data-pot]').onclick=e=>{pot=!pot;picks=[];act(e.target,give)};
+ m.querySelectorAll('[data-les]').forEach(x=>x.onclick=()=>teachGive(x,x.dataset.les));
+ m.querySelectorAll('[data-give]').forEach(x=>x.onclick=()=>send(x,x.dataset.give,me.class_id));
  $('sp').onsubmit=e=>{e.preventDefault();send(e.submitter,'special',+$('sc').value,$('sr').value)};
 }
-function send(btn,item,c,reason){const lesson=items[item].per==='lesson';
- act(btn,async()=>{const id=await rpc('give_stamp',{p_item:item,p_class_id:c,p_period:lesson?period:null,p_reason:reason??null});
-  toast(`${cls(c)} ${items[item].name} ${f(items[item].amount)}개를 지급했습니다.`,()=>act(null,async()=>{await rpc('cancel_stamp',{p_id:id});toast('되돌렸습니다.');await give()}));await give()})}
+function teachGive(btn,item){const sel=pot?[]:[...picks],who=pot?'2학년 공동 적립':`2학년 ${label(sel)}`;
+ act(btn,async()=>{const r=await rpc('give_lesson',{p_item:item,p_classes:sel,p_period:period});
+  if(mode==='elective')lset(elKey(),JSON.stringify({pot,c:sel}));
+  toast(`${who}에 ${items[item].name} ${f(items[item].amount)}개${sel.length>1?'씩':''} 지급했습니다.${r.skipped.length?` (${r.skipped.join('·')}반은 이미 받아 제외)`:''}`,()=>act(null,async()=>{await rpc('cancel_stamps',{p_ids:r.ids});toast('되돌렸습니다.');await give()}));await give()})}
+function send(btn,item,c,reason){
+ act(btn,async()=>{const id=await rpc('give_stamp',{p_item:item,p_class_id:c,p_period:null,p_reason:reason??null});
+  toast(`${cls(c)}에 ${items[item].name} ${f(items[item].amount)}개를 지급했습니다.`,()=>act(null,async()=>{await rpc('cancel_stamp',{p_id:id});toast('되돌렸습니다.');await give()}));await give()})}
 
 /* 기록 */
 const rec=(s,all)=>`<li class="${s.cancelled_at?'off':''}"><p>${s.day.slice(5).replace('-','.')} ${s.slot?.startsWith('p')?s.slot.slice(1)+'교시 ':''}${cls(s.class_id)}<br><b>${s.kind==='share'?'공동 적립 나눔':esc(items[s.item]?.name)+(s.kind==='deduct'?' 삭감':'')} ${s.kind==='deduct'?'-':'+'}${f(s.amount)}</b>${s.reason?`<br><span class="sub">${esc(s.reason)}</span>`:''}</p>${!s.cancelled_at&&s.kind!=='share'&&(all||s.kind==='deduct'||s.day===today())?`<button data-x="${s.id}">취소</button>`:''}</li>`;
 const wireCancel=again=>m.querySelectorAll('[data-x]').forEach(x=>x.onclick=()=>confirmBox('이 기록을 취소할까요?','합계에서 빠지고, 취소한 기록은 남습니다.','취소하기',async()=>{await rpc('cancel_stamp',{p_id:+x.dataset.x});toast('취소했습니다.');await again()}));
 async function mine(){
  const l=await get(sb.from('stamps').select('*').eq('teacher_id',uid).order('id',{ascending:false}).limit(1000));
- const mon=today().slice(0,7),n=l.filter(s=>s.kind==='give'&&!s.cancelled_at&&s.day.startsWith(mon)).length;
+ const mon=today().slice(0,7),n=new Set(l.filter(s=>s.kind==='give'&&!s.cancelled_at&&s.day.startsWith(mon)).map(s=>s.batch??s.id)).size;
  m.innerHTML=`<section><h2>내 기록</h2><p>이번 달에 스탬프를 <b>${n}번</b> 지급했습니다. 지급한 스탬프는 당일에만 취소할 수 있습니다.</p><ul>${l.slice(0,60).map(s=>rec(s)).join('')||'<li>아직 기록이 없습니다.</li>'}</ul></section>
  <section><p class="sub">${esc(me.name)} · ${esc(me.email)}</p><button id="out">로그아웃</button></section>`;
  $('out').onclick=logout;wireCancel(mine);
