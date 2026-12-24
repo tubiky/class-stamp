@@ -75,15 +75,15 @@ dialog{border:0;border-radius:14px;padding:24px;min-width:280px;background:var(-
 nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 16px}
 #say{margin:0;font-size:15px}
 @media(max-width:560px){
-#screen{container-type:normal;aspect-ratio:auto;width:100%;overflow:visible}
+#screen{container-type:normal;aspect-ratio:auto;width:100%;height:100svh;min-height:600px}
 header{padding:14px 16px;flex-direction:column;align-items:flex-start;gap:6px}h1{font-size:28px}.note{font-size:13px}
 .tot{text-align:left;font-size:15px}.pot{justify-content:flex-start;gap:6px;flex-wrap:wrap}#dots{gap:3px}#dots i{width:13px}
-main{display:block}#board{display:flex!important;height:540px}#rows{margin:12px 16px}
+#rows{margin:12px 16px}
 #rows li{font-size:16px;gap:6px;grid-template-columns:1.9em 3em 1fr 2.9em}.track{margin-right:12px}
 .dot{width:26px;font-size:13px;border-width:2px;box-shadow:none}.gap{right:64px;font-size:12px}
-.slide{display:grid!important;grid-template-columns:1fr 84px;gap:16px;padding:28px 20px}.slide h2{font-size:18px}.big{font-size:28px}.ours .big{font-size:20px}
-.seal{font-size:26px;border-width:5px;outline-width:2px;outline-offset:-13px}
-.keep{position:sticky;bottom:0;z-index:5;flex-direction:column;gap:2px;padding:10px 16px;font-size:15px}.auto,#bar{display:none}}
+.slide{grid-template-columns:1fr;grid-template-rows:auto auto;align-content:center;gap:36px;padding:24px}.slide .seal{order:-1;width:150px;justify-self:center}.ours .seal{display:none!important}.slide h2{font-size:20px}.big{font-size:34px}.ours .big{font-size:23px}
+.seal{font-size:44px;border-width:6px;outline-width:2px;outline-offset:-15px}
+.keep{flex-direction:column;gap:2px;padding:10px 16px;font-size:15px}#bar{height:4px;flex:none}#full{display:none}}
 </style>
 <div class="keep"><p>탓하지 않고, 강요하지 않고, 함께 돕습니다</p><p>작은 노력도 서로 알아봐 주며, 같이 즐거운 2학년을 만들어요</p></div>
 <div id="bar"><i></i></div>
@@ -98,7 +98,7 @@ const $=i=>document.getElementById(i),C=window.STAMP;
 const f=n=>(n/10).toFixed(1),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const NAMES={attend:'출석',uniform:'복장',clean:'청소',seat:'착석',stay:'자리 지킴',special:'특별',share:'공동 적립에서 받음'};
 const TITLES={principle:'우리의 원칙',life:'학교생활 약속',meeting:'오늘의 학급회의 단계',promise:'우리 반 약속',news:'이번 주 실천 소식'};
-let D=null,mode='count',at=0,t=0,round=0,slides=[],run=!matchMedia('(prefers-reduced-motion:reduce)').matches;
+let D=null,mode='count',at=0,t=0,round=0,slides=[],run=true;
 const byCount=()=>[...D.classes].sort((a,b)=>b.total-a.total||a.class_no-b.class_no);
 function rows(){
  const h=100/D.classes.length;
