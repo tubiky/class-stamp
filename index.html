@@ -93,6 +93,7 @@ header{padding:14px 16px;flex-direction:column;align-items:flex-start;gap:6px}h1
 <dialog id="info"><h2></h2><dl></dl><button>닫기</button></dialog>
 
 <script src="config.js"></script>
+<script src="supabase.js"></script>
 <script>{
 const $=i=>document.getElementById(i),C=window.STAMP;
 const f=n=>(n/10).toFixed(1),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -163,5 +164,15 @@ $('full').onclick=()=>{const w=$('wrap'),r=w.requestFullscreen&&w.requestFullscr
 addEventListener('keydown',e=>{if($('info').open)return;if(e.key==='ArrowRight')go(1);if(e.key==='ArrowLeft')go(-1)});
 let last=performance.now();
 setInterval(()=>{const now=performance.now(),dt=Math.min(2,(now-last)/1000);last=now;if(!D)return;if(run&&!$('info').open)t+=dt;const len=at%2?slides[(at-1)/2].sec:D.board_seconds;$('bar').firstChild.style.width=Math.min(100,t/len*100)+'%';if(t>=len)go(1)},200);
-load();setInterval(load,60000);label();
+// 스탬프가 바뀌면 데이터베이스가 신호를 보낸다. 신호를 받지 못하는 곳에서는 15초마다 확인한다
+let live=false,seen=0,due=0;
+const refresh=()=>{seen=Date.now();return load()};
+const soon=()=>{if(!due)due=setTimeout(()=>{due=0;refresh()},Math.max(300,1500-(Date.now()-seen)))};
+try{
+ const db=window.supabase.createClient(C.url,C.key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+ db.channel('board').on('broadcast',{event:'changed'},soon).subscribe(s=>{const was=live;live=s==='SUBSCRIBED';document.documentElement.dataset.live=live;if(live&&!was)soon()});
+}catch{}
+setInterval(()=>{if(!document.hidden&&Date.now()-seen>=(live?60000:15000))refresh()},1000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)soon()});
+refresh();label();
 }</script></body></html>
