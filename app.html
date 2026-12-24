@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>스탬프 주기</title>
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1c0a12);--ink:light-dark(#2a0b15,#ffeef1);--soft:light-dark(#fbe9ec,#35141f);--mid:light-dark(#7a4a58,#d0a3b0);--red:light-dark(#b91836,#f0607a);--field:#b91836;--blue:#1d3a8f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",sans-serif;word-break:keep-all;overflow-x:clip}
+h1,h2,.num{font-family:"Do Hyeon","Noto Sans KR",sans-serif;font-weight:400;line-height:1.15}
+header{background:var(--field);color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+h1{margin:0;font-size:28px}h2{margin:0 0 12px;font-size:24px}h3{margin:20px 0 6px;font-size:17px}
+header a{color:#fff}
+main{max-width:720px;margin:auto;padding:16px 16px 120px}
+section{padding:18px 0;border-bottom:2px solid var(--soft)}section:last-child{border:0}
+p{margin:0 0 10px}.sub{color:var(--mid);font-size:15px}
+label{display:block;margin:12px 0 4px;font-weight:500}
+input,select,textarea{width:100%;font:inherit;padding:11px 12px;border:2px solid var(--mid);border-radius:10px;background:var(--bg);color:var(--ink)}
+input[type=checkbox]{width:22px;height:22px;vertical-align:middle;margin:0 8px 0 0}
+button{font:500 16px "Noto Sans KR",sans-serif;min-height:46px;padding:0 18px;border:2px solid var(--ink);border-radius:23px;background:none;color:inherit;cursor:pointer}
+button.go{background:var(--field);border-color:var(--field);color:#fff}button:disabled{opacity:.45;cursor:default}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}.grid button{padding:0;border-radius:12px}.grid .wide{grid-column:1/-1}
+.big{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}.big.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.big button{min-height:96px;border-radius:18px;font-size:19px;padding:8px;line-height:1.3}.big small{display:block;font-size:14px;font-weight:400}
+nav{position:fixed;inset:auto 0 0;background:var(--bg);border-top:2px solid var(--soft);display:flex;justify-content:center;gap:4px;padding:8px;z-index:3}
+nav button{border:0;padding:0 14px;border-radius:12px}
+ul{list-style:none;margin:0;padding:0}li{padding:12px 0;border-top:1px solid var(--soft);display:flex;gap:10px;justify-content:space-between;align-items:center}
+li p{margin:0}.off{opacity:.55;text-decoration:line-through}
+#toast{position:fixed;left:16px;right:16px;bottom:76px;max-width:560px;margin:auto;background:var(--ink);color:var(--bg);border-radius:14px;padding:12px 16px;display:none;justify-content:space-between;align-items:center;gap:12px;z-index:9}#toast.on{display:flex}#toast button{border-color:currentColor;min-height:40px}
+dialog{border:0;border-radius:18px;padding:22px;width:min(440px,calc(100vw - 32px));background:var(--bg);color:var(--ink)}dialog::backdrop{background:#000a}
+dialog .box{background:var(--soft);border-radius:12px;padding:12px;margin:12px 0}dialog ul{margin:0 0 16px}dialog li{display:block;border:0;padding:4px 0}dialog .row button{flex:1 1 auto}
+.card{border:2px solid var(--soft);border-radius:14px;padding:14px;margin:12px 0}
+</style></head><body>
+<header><h1>학급 스탬프</h1><a href="index.html">현황판</a></header>
+<main id="m"><p>불러오는 중입니다.</p></main>
+<nav id="nav" hidden></nav>
+<div id="toast" role="status"><span></span><button hidden>되돌리기</button></div>
+<dialog id="ask"></dialog>
+<script src="config.js"></script>
+<script src="supabase.js"></script>
+<script>{
+const C=window.STAMP,$=i=>document.getElementById(i),m=$('m');
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),f=n=>(n/10).toFixed(1);
+const POS={none:'해당 없음',head:'학년부장',vice:'교감'},ST={pending:'승인 대기',approved:'승인됨',rejected:'거절됨',disabled:'사용 중지'};
+// 기기 기억: 끄면 창을 닫을 때 로그인이 풀린다
+const ls=k=>{try{return localStorage.getItem(k)}catch{return null}},lset=(k,v)=>{try{v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}};
+const box=()=>ls('remember')==='0'?sessionStorage:localStorage;
+const store={getItem:k=>{try{return box().getItem(k)}catch{return null}},setItem:(k,v)=>{try{box().setItem(k,v)}catch{}},removeItem:k=>{try{localStorage.removeItem(k);sessionStorage.removeItem(k)}catch{}}};
+const sb=supabase.createClient(C.url,C.key,{auth:{storage:store,detectSessionInUrl:false}});
+let me=null,uid=null,classes=[],items={},settings=null,tab='give',target,period,timer;
+
+const ko=e=>{const s=e?.message||String(e);
+ if(/[가-힣]/.test(s))return s;
+ if(/expired|invalid.*(token|otp)|token.*invalid/i.test(s))return '인증번호가 맞지 않거나 시간이 지났습니다.';
+ if(/rate limit|security purposes|too many/i.test(s))return '요청이 많습니다. 1분쯤 뒤에 다시 해 주세요.';
+ if(/not authorized|sending/i.test(s))return '인증 메일을 보내지 못했습니다. 관리자에게 알려 주세요.';
+ if(/fetch|network/i.test(s))return '인터넷 연결을 확인해 주세요.';
+ return '처리하지 못했습니다. ('+s+')'};
+const get=async q=>{const{data,error}=await q;if(error)throw error;return data};
+const rpc=(n,a)=>get(sb.rpc(n,a));
+function toast(text,undo){const t=$('toast'),b=t.querySelector('button');t.firstChild.textContent=text;t.classList.add('on');b.hidden=!undo;b.onclick=()=>{t.classList.remove('on');undo&&undo()};clearTimeout(timer);timer=setTimeout(()=>t.classList.remove('on'),undo?5000:4000)}
+async function act(btn,fn){if(btn)btn.disabled=true;try{return await fn()}catch(e){toast(ko(e))}finally{if(btn&&btn.isConnected)btn.disabled=false}}
+const cls=id=>{const c=classes.find(x=>x.id===id);return c?`${c.grade}학년 ${c.class_no}반`:'선택과목 공동'};
+const clsOpts=(v,all)=>`<option value="">고르세요</option>`+(all||classes).map(c=>`<option value="${c.id}" ${c.id===v?'selected':''}>${c.grade}학년 ${c.class_no}반</option>`).join('');
+const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Seoul'});
+
+/* 로그인 */
+function login(){
+ $('nav').hidden=true;
+ m.innerHTML=`<section><h2>교사 로그인</h2><p class="sub">이메일로 받은 인증번호로 로그인합니다. 처음이면 가입 신청으로 이어집니다.</p>
+ <form id="fe"><label for="em">이메일</label><input id="em" type="email" autocomplete="email" required>
+ <p style="margin-top:14px"><label style="display:inline"><input id="rem" type="checkbox" checked>이 기기 기억하기 (30일)</label><br><span class="sub">교실 컴퓨터처럼 함께 쓰는 기기에서는 꺼 주세요.</span></p>
+ <button class="go">인증번호 받기</button></form></section>`;
+ $('fe').onsubmit=e=>{e.preventDefault();const email=$('em').value.trim().toLowerCase();lset('remember',$('rem').checked?'1':'0');
+  act(e.submitter,async()=>{await get(sb.auth.signInWithOtp({email}));code(email)})};
+}
+function code(email){
+ m.innerHTML=`<section><h2>인증번호 입력</h2><p>${esc(email)} 주소로 인증번호를 보냈습니다.</p><p class="sub">몇 분이 지나도 오지 않으면 스팸함을 확인해 주세요.</p>
+ <form id="fc"><label for="cd">인증번호</label><input id="cd" inputmode="numeric" autocomplete="one-time-code" maxlength="10" pattern="[0-9]{6,10}" required>
+ <p class="row" style="margin-top:14px"><button class="go">확인</button><button type="button" id="back">이메일 다시 입력</button></p></form></section>`;
+ $('cd').focus();$('back').onclick=login;
+ $('fc').onsubmit=e=>{e.preventDefault();act(e.submitter,async()=>{await get(sb.auth.verifyOtp({email,token:$('cd').value.trim(),type:'email'}));lset('since',String(Date.now()));await start()})};
+}
+/* 가입 */
+const posFields=(t={},p='')=>`<label for="${p}pos">직책</label><select id="${p}pos">${Object.entries(POS).map(([k,v])=>`<option value="${k}" ${t.position===k?'selected':''}>${v}</option>`).join('')}</select>
+ <div id="${p}hgw"><label for="${p}hg">담당 학년</label><select id="${p}hg">${[1,2,3].map(g=>`<option value="${g}" ${(t.head_grade||C.grade)===g?'selected':''}>${g}학년</option>`).join('')}</select></div>
+ <label for="${p}hr">담임 여부</label><select id="${p}hr"><option value="0">아니요</option><option value="1" ${t.is_homeroom?'selected':''}>예</option></select>
+ <div id="${p}clw"><label for="${p}cl">담임 학급</label><select id="${p}cl">${clsOpts(t.class_id)}</select></div>`;
+function wire(p=''){const u=()=>{$(p+'hgw').hidden=$(p+'pos').value!=='head';$(p+'clw').hidden=$(p+'hr').value!=='1'};$(p+'pos').onchange=$(p+'hr').onchange=u;u()}
+function readPos(p=''){const h=$(p+'hr').value==='1',c=+$(p+'cl').value||null;if(h&&!c)throw Error('담임 학급을 골라 주세요.');return{p_position:$(p+'pos').value,p_head_grade:$(p+'pos').value==='head'?+$(p+'hg').value:null,p_is_homeroom:h,p_class_id:h?c:null}}
+function signup(t){
+ $('nav').hidden=true;
+ m.innerHTML=`<section><h2>가입 신청</h2>${t?.status==='rejected'?'<p>신청이 거절되었습니다. 내용을 확인하고 다시 신청해 주세요.</p>':''}
+ <form id="fs"><label for="nm">본명</label><input id="nm" autocomplete="name" minlength="2" maxlength="20" required value="${esc(t?.name)}">${posFields(t||{})}
+ <p class="sub" style="margin-top:14px">이름과 이메일은 스탬프 지급 확인에만 쓰며, 현황판에는 나오지 않습니다. 직책은 관리자가 확인한 뒤 적용됩니다.</p>
+ <p class="row"><button class="go">신청하기</button><button type="button" id="out">로그아웃</button></p></form></section>`;
+ wire();$('out').onclick=logout;
+ $('fs').onsubmit=e=>{e.preventDefault();act(e.submitter,async()=>{await rpc('request_signup',{p_name:$('nm').value,...readPos()});await start()})};
+}
+function waiting(t){
+ $('nav').hidden=true;
+ m.innerHTML=`<section><h2>${t.status==='disabled'?'사용이 중지된 계정입니다':'승인을 기다리고 있습니다'}</h2><p>${t.status==='disabled'?'다시 쓰려면 관리자에게 알려 주세요.':`${esc(t.name)} 선생님의 신청이 접수되었습니다. 관리자가 승인하면 바로 쓸 수 있습니다.`}</p>
+ <p class="row">${t.status==='pending'?'<button class="go" id="re">승인 확인</button><button id="ed">신청 내용 고치기</button>':''}<button id="out">로그아웃</button></p></section>`;
+ if($('re'))$('re').onclick=e=>act(e.target,start);if($('ed'))$('ed').onclick=()=>signup(t);$('out').onclick=logout;
+}
+async function logout(){await sb.auth.signOut({scope:'local'});me=null;lset('since',null);login()}
+
+/* 스탬프 주기 */
+function nowPeriod(){const n=new Date(),x=n.getHours()*60+n.getMinutes()+10;let p=1;C.periods.forEach((s,i)=>{const[h,mi]=s.split(':').map(Number);if(x>=h*60+mi)p=i+1});return p}
+async function give(){
+ const teach=me.position!=='vice'||me.is_admin;
+ period=period||nowPeriod();
+ const[a,b]=await Promise.all([teach&&target!==undefined?rpc('today_status',{p_class_id:target,p_period:period}):[],me.is_homeroom?rpc('today_status',{p_class_id:me.class_id}):[]]);
+ const done=(l,c)=>l.find(x=>x.item===c);
+ const btn=(c,l,tg)=>{const d=done(l,c);return `<button class="${d?'':'go'}" data-give="${c}" data-t="${tg??''}" ${d?'disabled':''}>${esc(items[c].name)}<small>${d?`지급함 (${esc(d.teacher_name)})`:`+${f(items[c].amount)}개`}</small></button>`};
+ m.innerHTML=`${teach?`<section><h2>수업 스탬프</h2>
+ <div class="row" role="group" aria-label="교시">${C.periods.map((_,i)=>`<button data-p="${i+1}" aria-pressed="${period===i+1}">${i+1}교시</button>`).join('')}</div>
+ <h3>어느 수업인가요?</h3><div class="grid">${classes.filter(c=>c.grade===C.grade).map(c=>`<button data-c="${c.id}" aria-pressed="${target===c.id}">${c.class_no}반</button>`).join('')}<button class="wide" data-c="" aria-pressed="${target===null}">선택과목 (공동 적립)</button></div>
+ ${target===undefined?'<p class="sub" style="margin-top:12px">학급이나 선택과목을 고르면 버튼이 나옵니다.</p>':`<div class="big">${btn('seat',a,target)}${btn('stay',a,target)}</div>
+ <p class="sub" style="margin-top:12px">착석: 들어갔을 때 모두 앉아 있음<br>자리 지킴: 이유 없이 나간 학생이 없음. 말하고 화장실에 다녀온 경우는 괜찮습니다.</p>`}</section>`:''}
+ ${me.is_homeroom?`<section><h2>우리 반 (${cls(me.class_id)})</h2><div class="big three">${['attend','uniform','clean'].map(c=>btn(c,b,me.class_id)).join('')}</div></section>`:''}
+ <section><h2>특별 스탬프 +${f(items.special.amount)}개</h2><form id="sp"><label for="sc">학급</label><select id="sc" required>${clsOpts()}</select><label for="sr">사유</label><input id="sr" maxlength="60" required placeholder="예: 체육대회 뒷정리를 함께함"><p class="sub" style="margin-top:6px">학생 이름은 쓰지 마세요. 한 학급은 한 달에 2번까지 받습니다.</p><button class="go">지급하기</button></form></section>`;
+ m.querySelectorAll('[data-p]').forEach(x=>x.onclick=()=>{period=+x.dataset.p;act(x,give)});
+ m.querySelectorAll('[data-c]').forEach(x=>x.onclick=()=>{target=x.dataset.c?+x.dataset.c:null;act(x,give)});
+ m.querySelectorAll('[data-give]').forEach(x=>x.onclick=()=>send(x,x.dataset.give,x.dataset.t?+x.dataset.t:null));
+ $('sp').onsubmit=e=>{e.preventDefault();send(e.submitter,'special',+$('sc').value,$('sr').value)};
+}
+function send(btn,item,c,reason){const lesson=items[item].per==='lesson';
+ act(btn,async()=>{const id=await rpc('give_stamp',{p_item:item,p_class_id:c,p_period:lesson?period:null,p_reason:reason??null});
+  toast(`${cls(c)} ${items[item].name} ${f(items[item].amount)}개를 지급했습니다.`,()=>act(null,async()=>{await rpc('cancel_stamp',{p_id:id});toast('되돌렸습니다.');await give()}));await give()})}
+
+/* 기록 */
+const rec=(s,all)=>`<li class="${s.cancelled_at?'off':''}"><p>${s.day.slice(5).replace('-','.')} ${s.slot?.startsWith('p')?s.slot.slice(1)+'교시 ':''}${cls(s.class_id)}<br><b>${s.kind==='share'?'공동 적립 나눔':esc(items[s.item]?.name)+(s.kind==='deduct'?' 삭감':'')} ${s.kind==='deduct'?'-':'+'}${f(s.amount)}</b>${s.reason?`<br><span class="sub">${esc(s.reason)}</span>`:''}</p>${!s.cancelled_at&&s.kind!=='share'&&(all||s.kind==='deduct'||s.day===today())?`<button data-x="${s.id}">취소</button>`:''}</li>`;
+const wireCancel=again=>m.querySelectorAll('[data-x]').forEach(x=>x.onclick=()=>confirmBox('이 기록을 취소할까요?','합계에서 빠지고, 취소한 기록은 남습니다.','취소하기',async()=>{await rpc('cancel_stamp',{p_id:+x.dataset.x});toast('취소했습니다.');await again()}));
+async function mine(){
+ const l=await get(sb.from('stamps').select('*').eq('teacher_id',uid).order('id',{ascending:false}).limit(1000));
+ const mon=today().slice(0,7),n=l.filter(s=>s.kind==='give'&&!s.cancelled_at&&s.day.startsWith(mon)).length;
+ m.innerHTML=`<section><h2>내 기록</h2><p>이번 달에 스탬프를 <b>${n}번</b> 지급했습니다. 지급한 스탬프는 당일에만 취소할 수 있습니다.</p><ul>${l.slice(0,60).map(s=>rec(s)).join('')||'<li>아직 기록이 없습니다.</li>'}</ul></section>
+ <section><p class="sub">${esc(me.name)} · ${esc(me.email)}</p><button id="out">로그아웃</button></section>`;
+ $('out').onclick=logout;wireCancel(mine);
+}
+
+/* 삭감 */
+function confirmBox(title,body,yes,fn){const d=$('ask');d.innerHTML=`<h2>${esc(title)}</h2><p>${esc(body)}</p><div class="row"><button id="no" autofocus>돌아가기</button><button class="go" id="yes">${esc(yes)}</button></div>`;d.showModal();$('no').onclick=()=>d.close();$('yes').onclick=e=>act(e.target,async()=>{await fn();d.close()})}
+async function deduct(){
+ const head=me.position==='head',list=classes.filter(c=>!head||c.grade===me.head_grade);
+ let used={};
+ if(head){const mon=today().slice(0,7),from=mon+'-01'>settings.start_date?mon+'-01':settings.start_date;(await get(sb.from('stamps').select('class_id,amount').eq('teacher_id',uid).eq('kind','deduct').is('cancelled_at',null).gte('day',from))).forEach(s=>used[s.class_id]=(used[s.class_id]||0)+s.amount)}
+ m.innerHTML=`<section><h2>스탬프 삭감</h2><p class="sub">복장과 청소만 삭감할 수 있습니다. ${head?`학급마다 한 달에 ${f(settings.head_deduct_limit)}개까지입니다.`:'개수 제한은 없습니다.'}</p>
+ <form id="fd"><label for="dc">학급</label><select id="dc" required>${clsOpts(null,list)}</select><p id="lf" class="sub"></p>
+ <label for="di">항목</label><select id="di">${Object.values(items).filter(i=>i.deductible).map(i=>`<option value="${i.code}">${esc(i.name)}</option>`).join('')}</select>
+ <label for="da">개수</label><input id="da" type="number" min="0.5" step="0.5" value="0.5" inputmode="decimal" required>
+ <label for="dr">사유</label><textarea id="dr" rows="3" maxlength="200" required></textarea><p class="sub">담임 선생님에게 그대로 전달됩니다. 학생 이름은 쓰지 마세요.</p>
+ <button class="go">삭감</button></form></section>`;
+ if(head)$('dc').onchange=()=>$('lf').textContent=$('dc').value?`이번 달에 더 삭감할 수 있는 개수: ${f(Math.max(0,settings.head_deduct_limit-(used[$('dc').value]||0)))}개`:'';
+ $('fd').onsubmit=e=>{e.preventDefault();const c=+$('dc').value,i=$('di').value,a=Math.round(+$('da').value*10),r=$('dr').value.trim();if(!r)return toast('사유를 적어 주세요.');
+  const d=$('ask');d.innerHTML=`<h2>삭감 사유를 충분히 고려하셨나요?</h2><div class="box"><b>${cls(c)} · ${esc(items[i].name)} · ${f(a)}개 삭감</b><br>사유: ${esc(r)}</div>
+  <ul><li>직접 확인한 사실인가요?</li><li>한두 학생이 아니라 학급 전체의 문제인가요?</li><li>삭감 말고 다른 지도 방법도 생각해 보셨나요?</li></ul>
+  <div class="row"><button id="no" autofocus>다시 생각하기</button><button class="go" id="yes">충분히 고려했습니다. 삭감하기</button></div>`;d.showModal();$('no').onclick=()=>d.close();
+  $('yes').onclick=e=>act(e.target,async()=>{try{await rpc('deduct_stamp',{p_class_id:c,p_item:i,p_amount:a,p_reason:r})}finally{d.close()}toast('삭감했습니다.');await deduct()})};
+}
+
+/* 우리 반 */
+async function room(){
+ const[n,d]=await Promise.all([get(sb.from('notices').select('*').eq('class_id',me.class_id).order('id',{ascending:false})),rpc('my_class_deductions')]);
+ const part=(y,t,h,ph)=>`<section><h2>${t}</h2><p class="sub">${h}</p><form data-add="${y}"><label for="n${y}">새로 올리기</label><input id="n${y}" maxlength="50" required placeholder="${ph}"><p style="margin-top:10px"><button class="go">현황판에 올리기</button></p></form><ul>${n.filter(x=>x.type===y).map(x=>`<li><p>${esc(x.body)}</p><button data-del="${x.id}">내리기</button></li>`).join('')}</ul></section>`;
+ m.innerHTML=part('promise','우리 반 약속','학급회의에서 정한 이번 달 약속입니다.','예: 아침에 서로 먼저 인사하기')+part('news','실천 소식','학급이 함께 한 일을 알립니다. 학생 이름은 쓰지 마세요.','예: 청소 구역을 다시 나눴어요')
+ +`<section><h2>삭감 내역</h2><p class="sub">학급 전체의 과제로 안내하고, 특정 학생을 지목하지 말아 주세요.</p><ul>${d.map(x=>`<li><p>${x.day.slice(5).replace('-','.')} <b>${esc(x.item_name)} -${f(x.amount)}</b><br>${esc(x.reason)}</p></li>`).join('')||'<li>삭감된 스탬프가 없습니다.</li>'}</ul></section>`;
+ m.querySelectorAll('[data-add]').forEach(x=>x.onsubmit=e=>{e.preventDefault();const y=x.dataset.add;act(e.submitter,async()=>{await get(sb.from('notices').insert({type:y,class_id:me.class_id,seal:y==='promise'?'약속':'소식',body:$('n'+y).value.trim(),sort:9}));toast('올렸습니다. 현황판에 차례로 나옵니다.');await room()})});
+ m.querySelectorAll('[data-del]').forEach(x=>x.onclick=()=>act(x,async()=>{await get(sb.from('notices').delete().eq('id',+x.dataset.del));await room()}));
+}
+
+/* 관리 */
+function csv(name,head,rows){const q=v=>{let s=String(v??'');if(/^[=+\-@]/.test(s)&&isNaN(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+[head,...rows].map(r=>r.map(q).join(',')).join('\r\n')],{type:'text/csv'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+async function allStamps(){let out=[],n=0;for(;;){const p=await get(sb.from('stamps').select('*').order('id').range(n,n+999));out=out.concat(p);if(p.length<1000)return out;n+=1000}}
+async function admin(){
+ const[ts,recent,ns]=await Promise.all([get(sb.from('teachers').select('*').order('created_at')),get(sb.from('stamps').select('*').order('id',{ascending:false}).limit(40)),get(sb.from('notices').select('*').is('class_id',null).order('sort').order('weekday'))]);
+ const w=ts.filter(t=>t.status==='pending'),o=ts.filter(t=>t.status!=='pending'),nm=Object.fromEntries(ts.map(t=>[t.user_id,t.name]));
+ const card=t=>`<div class="card"><p><b>${esc(t.name)}</b> <span class="sub">${ST[t.status]}${t.is_admin?' · 관리자':''}</span><br>${esc(t.email)}<br>${POS[t.position]}${t.head_grade?` (${t.head_grade}학년)`:''}${t.is_homeroom?` · ${cls(t.class_id)} 담임`:''}</p><button data-ed="${t.user_id}">${t.status==='pending'?'확인하고 승인':'고치기'}</button></div>`;
+ m.innerHTML=`<section><h2>가입 신청 ${w.length}건</h2><p class="sub">이메일이 실제 그 선생님의 것인지 확인한 뒤 승인하세요.</p>${w.map(card).join('')||'<p>기다리는 신청이 없습니다.</p>'}</section>
+ <section><h2>교사 ${o.filter(t=>t.status==='approved').length}명</h2>${o.map(card).join('')}</section>
+ <section><h2>운영 기간</h2><p class="sub">시작일을 바꾸면 그날부터의 스탬프만 합계에 들어갑니다. 이전 기록은 지워지지 않습니다.</p><form id="fp"><label for="s1">시작일</label><input id="s1" type="date" required value="${settings.start_date}"><label for="s2">종료일</label><input id="s2" type="date" required value="${settings.end_date}"><p style="margin-top:12px"><button class="go">저장</button></p></form></section>
+ <section><h2>자료 내려받기</h2><p class="sub">한 달에 한 번 내려받아 보관하세요. 교사별 개수는 제도를 조정하는 데만 씁니다.</p><div class="row"><button id="d1">전체 기록</button><button id="d2">교사별 지급 개수</button></div></section>
+ <section><h2>안내 문구</h2>${ns.map(x=>`<form class="card" data-n="${x.id}"><label for="b${x.id}">${esc(x.seal)}${x.weekday?' ('+'월화수목금'[x.weekday-1]+')':''}</label><input id="b${x.id}" maxlength="80" required value="${esc(x.body)}"><label for="t${x.id}">보여 주는 시간(초)</label><input id="t${x.id}" type="number" min="15" max="120" required value="${x.seconds}"><p style="margin-top:10px"><button>저장</button></p></form>`).join('')}</section>
+ <section><h2>최근 기록</h2><ul>${recent.map(s=>rec(s,true).replace('</b>',`</b> <span class="sub">${esc(nm[s.teacher_id]||'자동')}</span>`)).join('')||'<li>아직 기록이 없습니다.</li>'}</ul></section>`;
+ wireCancel(admin);
+ m.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>edit(ts.find(t=>t.user_id===b.dataset.ed),ts));
+ $('fp').onsubmit=e=>{e.preventDefault();const v={start_date:$('s1').value,end_date:$('s2').value};if(v.start_date>v.end_date)return toast('종료일이 시작일보다 빠릅니다.');confirmBox('운영 기간을 바꿀까요?',`${v.start_date}부터의 스탬프만 합계에 들어갑니다.`,'바꾸기',async()=>{await get(sb.from('settings').update(v).eq('id',1));Object.assign(settings,v);toast('저장했습니다.')})};
+ m.querySelectorAll('[data-n]').forEach(x=>x.onsubmit=e=>{e.preventDefault();const i=x.dataset.n;act(e.submitter,async()=>{await get(sb.from('notices').update({body:$('b'+i).value.trim(),seconds:+$('t'+i).value}).eq('id',+i));toast('저장했습니다.')})});
+ $('d1').onclick=e=>act(e.target,async()=>{const a=await allStamps();csv(`스탬프_전체기록_${today()}.csv`,['번호','구분','날짜','교시','받는 곳','항목','개수','교사','사유','취소'],a.map(s=>[s.id,{give:'지급',deduct:'삭감',share:'공동 나눔'}[s.kind],s.day,s.slot?.startsWith('p')?s.slot.slice(1):'',cls(s.class_id),items[s.item]?.name??'',f(s.amount),nm[s.teacher_id]??'',s.reason??'',s.cancelled_at?'취소':'']))});
+ $('d2').onclick=e=>act(e.target,async()=>{const a=await rpc('teacher_stats',{p_from:settings.start_date,p_to:settings.end_date});csv(`교사별_지급개수_${today()}.csv`,['교사','담임','월','항목','구분','횟수','개수'],a.map(s=>[s.teacher_name,s.is_homeroom?'예':'아니요',s.month,s.item_name,s.shared?'공동':'학급',s.times,f(s.amount)]))});
+}
+function edit(t,all){
+ const d=$('ask');d.innerHTML=`<h2>${esc(t.name)} 선생님</h2><p>${esc(t.email)}</p><form id="fa">${posFields(t,'a')}<p id="dup" class="sub"></p>
+ <label for="ad">관리자 권한</label><select id="ad"><option value="0">없음</option><option value="1" ${t.is_admin?'selected':''}>있음</option></select>
+ <div class="row" style="margin-top:16px"><button class="go" value="approved">${t.status==='approved'?'저장':'승인'}</button>${t.status==='pending'?'<button value="rejected">거절</button>':t.status==='approved'?'<button value="disabled">사용 중지</button>':''}<button type="button" id="no">닫기</button></div></form>`;
+ wire('a');const dup=()=>{const c=+$('acl').value,x=$('ahr').value==='1'&&all.find(o=>o.user_id!==t.user_id&&o.status==='approved'&&o.class_id===c);$('dup').textContent=x?`이 학급에는 이미 담임(${x.name})이 있습니다.`:''};$('acl').onchange=dup;$('ahr').addEventListener('change',dup);dup();
+ $('no').onclick=()=>d.close();d.showModal();
+ $('fa').onsubmit=e=>{e.preventDefault();act(e.submitter,async()=>{const st=e.submitter.value,p=st==='approved'?readPos('a'):{p_position:t.position,p_head_grade:t.head_grade,p_is_homeroom:t.is_homeroom,p_class_id:t.class_id};
+  try{await rpc('decide_teacher',{p_user:t.user_id,p_status:st,...p,p_is_admin:$('ad').value==='1'})}catch(x){d.close();throw x}
+  d.close();toast('저장했습니다.');if(t.user_id===uid)await start();else await admin()})};
+}
+
+/* 시작 */
+const TABS={give:['주기',give,()=>true],deduct:['삭감',deduct,()=>me.position!=='none'],room:['우리 반',room,()=>me.is_homeroom],mine:['내 기록',mine,()=>true],admin:['관리',admin,()=>me.is_admin]};
+async function open(k){tab=k;$('nav').hidden=false;$('nav').innerHTML=Object.entries(TABS).filter(([,v])=>v[2]()).map(([x,v])=>`<button data-tab="${x}" aria-pressed="${x===k}">${v[0]}</button>`).join('');$('nav').querySelectorAll('button').forEach(b=>b.onclick=()=>act(b,()=>open(b.dataset.tab)));await TABS[k][1]();scrollTo(0,0)}
+async function start(){
+ const{data:{session}}=await sb.auth.getSession();
+ if(!session)return login();
+ if(Date.now()-Number(ls('since')||0)>30*864e5)return logout();
+ uid=session.user.id;
+ let t;[classes,t]=await Promise.all([get(sb.from('classes').select('*').eq('active',true).order('grade').order('class_no')),get(sb.from('teachers').select('*').eq('user_id',uid).maybeSingle())]);
+ if(!t||t.status==='rejected')return signup(t);
+ if(t.status!=='approved')return waiting(t);
+ me=t;const[i,s]=await Promise.all([get(sb.from('items').select('*').eq('active',true).order('sort')),get(sb.from('settings').select('*').single())]);
+ items=Object.fromEntries(i.map(x=>[x.code,x]));settings=s;
+ await open(TABS[tab][2]()?tab:'give');
+}
+start().catch(e=>{m.innerHTML=`<section><h2>연결하지 못했습니다</h2><p>${esc(ko(e))}</p><button onclick="location.reload()">다시 시도</button></section>`});
+}</script></body></html>

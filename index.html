@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>2학년 스탬프 현황판</title>
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1c0a12);--ink:light-dark(#2a0b15,#ffeef1);--soft:light-dark(#fbe3e8,#43182a);--line:light-dark(#fff,#1c0a12);--red:light-dark(#cf1f3f,#e8405d);--field:#b91836;--blue:#1d3a8f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans KR",sans-serif;overflow-x:clip;word-break:keep-all}
+h1,h2,b.n,.seal,.big{font-family:"Do Hyeon","Noto Sans KR",sans-serif;font-weight:400}
+button{font:500 16px "Noto Sans KR",sans-serif;min-height:44px;padding:0 16px;border:2px solid currentColor;border-radius:22px;background:none;color:inherit;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+/* 화면은 늘 16:9. 안쪽 크기는 모두 화면 너비(cqw)에 비례한다 */
+#wrap{display:grid;place-items:center;background:var(--bg)}
+#screen{container-type:size;aspect-ratio:16/9;width:min(100%,calc((100vh - 68px)*16/9));min-width:min(100%,560px);display:flex;flex-direction:column;overflow:hidden;background:var(--bg)}
+#wrap:fullscreen{background:#000}#wrap:fullscreen #screen{width:min(100vw,calc(100vh*16/9))}
+header{background:var(--field);color:#fff;padding:1.1cqw 3cqw;display:flex;gap:2cqw;align-items:center;justify-content:space-between}
+h1{margin:0;font-size:3.5cqw;line-height:1.05}
+header p{margin:0}.note{font-size:max(10px,1.1cqw);opacity:.9}
+.tot{text-align:right;font-size:1.6cqw;line-height:1.3}.tot b{font-size:1.7em;line-height:1}
+.pot{display:flex;align-items:center;justify-content:flex-end;gap:.7cqw}.pot b{font-size:1.2em}
+#dots{display:flex;gap:.3cqw}#dots i{width:1.4cqw;aspect-ratio:1;border-radius:50%;border:max(1px,.15cqw) solid #fff;background:linear-gradient(90deg,#fff var(--p),transparent var(--p))}
+</style>
+<div id="wrap"><div id="screen">
+<header><div><h1>2학년 스탬프 현황판</h1><p class="note" id="note">불러오는 중</p></div>
+<div class="tot"><p>우리 학년이 함께 모은 스탬프 <b class="n" id="sum"></b>개</p><p class="pot">선택과목 공동 적립 <b class="n" id="pot"></b><span id="dots" aria-hidden="true"></span></p></div></header>
+
+<style>
+main{flex:1;min-height:0;position:relative;display:flex}
+#board,.slide{display:none;flex:1}#board.on{display:flex}
+#rows{flex:1;position:relative;margin:.8cqw 3cqw;list-style:none;padding:0}
+#rows li{position:absolute;inset:0 0 auto;height:10%;display:grid;grid-template-columns:2.2em 3.6em 1fr 3.2em;gap:.8cqw;align-items:center;font-size:2.1cqw;line-height:1;transition:transform 1.2s cubic-bezier(.45,0,.2,1)}
+#rows li.move{z-index:2}
+.rank{font-size:.8em;color:var(--red);font-weight:700;white-space:nowrap}
+.name{font-size:1.15em;white-space:nowrap}
+.cnt{text-align:right;font-size:1.3em;font-variant-numeric:tabular-nums}
+.track{height:44%;border-radius:.3cqw;background:var(--soft);position:relative;margin-right:1.6cqw}
+.fill{position:absolute;inset:0 auto 0 0;background:var(--red);border-radius:.3cqw;transition:width .5s}
+.track::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 2px),var(--line) calc(10% - 2px) 10%)}
+.dot{line-height:1;font-family:"Do Hyeon","Noto Sans KR",sans-serif;position:absolute;z-index:1;top:50%;width:3cqw;aspect-ratio:1;margin:0;translate:-50% -50%;border-radius:50%;background:var(--bg);border:max(1.5px,.24cqw) solid var(--red);box-shadow:inset 0 0 0 .15cqw var(--bg),inset 0 0 0 .23cqw var(--red);color:var(--red);display:grid;place-items:center;font-size:1.5cqw;transition:left .5s}
+.close .dot{animation:beat 3s ease-in-out infinite}.close.low .dot{animation-delay:-1.5s}
+@keyframes beat{0%,60%,100%{scale:1}30%{scale:1.22}}
+li.hit .dot{animation:hit .55s ease-out}
+@keyframes hit{0%{scale:2.1;opacity:.2;rotate:-18deg}60%{scale:.9;opacity:1}100%{scale:1;rotate:0deg}}
+.gap{position:absolute;z-index:3;right:4.4em;top:0;translate:0 -50%;background:var(--blue);color:#fff;border-radius:1em;padding:.25em .8em;font-size:max(9px,1.25cqw);right:8.5cqw;font-weight:700}
+.gap:empty{display:none}
+#rows li{cursor:pointer}#rows li:focus-visible{outline:3px solid var(--blue)}
+dialog{border:0;border-radius:14px;padding:24px;min-width:280px;background:var(--bg);color:var(--ink)}dialog::backdrop{background:#0008}dialog h2{margin:0 0 12px;font-size:28px}dialog dl{display:grid;grid-template-columns:1fr auto;gap:8px 24px;margin:0 0 18px;font-size:18px}dialog dd{margin:0;text-align:right;font-weight:700}
+</style>
+<main id="stage">
+<section id="board" class="on" aria-label="학급별 스탬프 현황"><ol id="rows"></ol></section>
+<style>
+.slide{padding:2cqw 6cqw;color:#fff;background:var(--field);grid-template-columns:1fr 25cqw;gap:5cqw;align-items:center}
+.slide.on{display:grid}
+.slide.life{background:var(--blue)}.slide.ours{background:var(--soft);color:var(--ink)}
+.slide h2{margin:0 0 .5em;font-size:2.4cqw}
+.big{margin:0;font-size:5cqw;line-height:1.3}
+.ours .big{font-size:3.1cqw;line-height:1.35}.ours .big+.big{margin-top:.6em}
+.seal{aspect-ratio:1;border-radius:50%;border:.8cqw solid;outline:.25cqw solid;outline-offset:-1.9cqw;display:grid;place-items:center;font-size:7cqw;line-height:1;rotate:-12deg}
+</style>
+<div id="slides" style="display:contents"></div>
+</main>
+
+<style>
+.keep{background:var(--ink);color:var(--bg);padding:.8cqw 3cqw;display:flex;gap:2cqw;justify-content:space-between;font-size:1.7cqw}
+.keep p{margin:0}.keep p:first-child{font-weight:700}
+#bar{height:.4cqw;background:var(--soft)}#bar i{display:block;height:100%;width:0;background:var(--red)}
+nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 16px}
+#say{margin:0;font-size:15px}
+@media(max-width:560px){
+#screen{container-type:normal;aspect-ratio:auto;width:100%;overflow:visible}
+header{padding:14px 16px;flex-direction:column;align-items:flex-start;gap:6px}h1{font-size:28px}.note{font-size:13px}
+.tot{text-align:left;font-size:15px}.pot{justify-content:flex-start;gap:6px;flex-wrap:wrap}#dots{gap:3px}#dots i{width:13px}
+main{display:block}#board{display:flex!important;height:540px}#rows{margin:12px 16px}
+#rows li{font-size:16px;gap:6px;grid-template-columns:1.9em 3em 1fr 2.9em}.track{margin-right:12px}
+.dot{width:26px;font-size:13px;border-width:2px;box-shadow:none}.gap{right:64px;font-size:12px}
+.slide{display:grid!important;grid-template-columns:1fr 84px;gap:16px;padding:28px 20px}.slide h2{font-size:18px}.big{font-size:28px}.ours .big{font-size:20px}
+.seal{font-size:26px;border-width:5px;outline-width:2px;outline-offset:-13px}
+.keep{position:sticky;bottom:0;z-index:5;flex-direction:column;gap:2px;padding:10px 16px;font-size:15px}.auto,#bar{display:none}}
+</style>
+<div class="keep"><p>탓하지 않고, 강요하지 않고, 함께 돕습니다</p><p>작은 노력도 서로 알아봐 주며, 같이 즐거운 2학년을 만들어요</p></div>
+<div id="bar"><i></i></div>
+</div></div>
+<nav aria-label="화면 조작"><button class="auto" id="full">전체 화면</button><button id="byCount" aria-pressed="true">개수순</button><button id="byClass" aria-pressed="false">반 순서</button><button class="auto" id="prev">이전</button><button class="auto" id="pause">멈춤</button><button class="auto" id="next">다음</button><a href="app.html">교사용</a><p id="say" role="status"></p></nav>
+<style>nav a{color:inherit;padding:10px}</style>
+<dialog id="info"><h2></h2><dl></dl><button>닫기</button></dialog>
+
+<script src="config.js"></script>
+<script>{
+const $=i=>document.getElementById(i),C=window.STAMP;
+const f=n=>(n/10).toFixed(1),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const NAMES={attend:'출석',uniform:'복장',clean:'청소',seat:'착석',stay:'자리 지킴',special:'특별',share:'공동 적립에서 받음'};
+const TITLES={principle:'우리의 원칙',life:'학교생활 약속',meeting:'오늘의 학급회의 단계',promise:'우리 반 약속',news:'이번 주 실천 소식'};
+let D=null,mode='count',at=0,t=0,round=0,slides=[],run=!matchMedia('(prefers-reduced-motion:reduce)').matches;
+const byCount=()=>[...D.classes].sort((a,b)=>b.total-a.total||a.class_no-b.class_no);
+function rows(){
+ const h=100/D.classes.length;
+ $('rows').innerHTML=D.classes.map(k=>`<li id="c${k.class_no}" tabindex="0" role="button" style="height:${h}%"><span class="rank"></span><b class="n name">${k.class_no}반</b><div class="track"><div class="fill"></div><div class="dot"></div></div><b class="n cnt"></b><span class="gap"></span></li>`).join('');
+ D.classes.forEach(k=>{const li=$('c'+k.class_no);li.onclick=()=>info(k.class_no);li.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();info(k.class_no)}}});
+}
+function info(no){const k=D.classes.find(x=>x.class_no===no),d=$('info');d.querySelector('h2').textContent=`${no}반 ${f(k.total)}개`;
+ d.querySelector('dl').innerHTML=Object.keys(NAMES).filter(c=>c in k.by_item).map(c=>`<dt>${NAMES[c]}</dt><dd>${f(Math.max(0,k.by_item[c]))}</dd>`).join('')||'<dt>아직 받은 스탬프가 없어요.</dt>';d.showModal()}
+$('info').querySelector('button').onclick=()=>$('info').close();
+function draw(){
+ const o=byCount(),list=mode==='count'?o:D.classes,G=D.goal;
+ // 차이가 3개 이하인 이웃 가운데 가장 가까운 세 쌍까지만 강조한다
+ const ps=mode==='count'?o.slice(1).map((k,i)=>({up:o[i],low:k,d:o[i].total-k.total})).filter(p=>p.d<=30&&p.low.total>0).sort((a,b)=>a.d-b.d).slice(0,3):[];
+ $('sum').textContent=f(D.classes.reduce((a,k)=>a+k.total,0));
+ $('pot').textContent=f(D.pot)+'/'+D.pot_goal/10;
+ $('dots').innerHTML=Array.from({length:D.pot_goal/10},(_,i)=>`<i style="--p:${Math.max(0,Math.min(1,D.pot/10-i))*100}%"></i>`).join('');
+ list.forEach((k,i)=>{
+  const li=$('c'+k.class_no),q=s=>li.querySelector(s),r=o.findIndex(x=>x.total===k.total)+1,done=Math.floor(k.total/G),low=ps.find(p=>p.low===k),up=ps.find(p=>p.up===k);
+  const v=Math.max(0,k.total>0&&k.total%G===0?100:k.total%G/G*100),to=`translateY(${i*100}%)`;
+  if(li.style.transform&&li.style.transform!==to){li.classList.add('move');setTimeout(()=>li.classList.remove('move'),1300)}
+  li.style.transform=to;
+  q('.rank').textContent=mode==='count'&&r<=3&&k.total>0?r+'위':'';
+  q('.fill').style.width=v+'%';q('.dot').style.left=v+'%';q('.dot').textContent=done?'★':k.class_no;
+  q('.cnt').textContent=f(k.total);
+  li.classList.toggle('close',!!(low||up));li.classList.toggle('low',!!low&&!up);
+  q('.gap').textContent=low?(low.d?f(low.d)+'개 차이':'나란히'):'';
+  li.setAttribute('aria-label',`${k.class_no}반 ${f(k.total)}개${done?', 파티 달성 '+done+'번':''}`);
+ });
+}
+function build(){
+ const day=Math.min(5,Math.max(1,new Date().getDay())),n=D.notices,pick=y=>n.filter(x=>x.type===y);
+ const one=x=>({type:x.type,seal:x.seal,lines:[x.body],sec:x.seconds});
+ const some=(y,size,seal)=>{const a=pick(y);if(!a.length)return [];const p=round%Math.ceil(a.length/size);return [{type:y,seal,lines:a.slice(p*size,p*size+size).map(x=>`${x.class_no}반: ${x.body}`),sec:20}]};
+ slides=[...pick('principle').map(one),...pick('life').map(one),...pick('meeting').filter(x=>x.weekday===day).map(one),...some('promise',3,'약속'),...some('news',2,'소식')];
+ $('slides').innerHTML=slides.map(s=>`<section class="slide ${s.type==='life'?'life':s.type==='promise'||s.type==='news'?'ours':''}"><div><h2>${TITLES[s.type]}</h2>${s.lines.map(l=>`<p class="big">${esc(l)}</p>`).join('')}</div><div class="seal" aria-hidden="true">${esc(s.seal)}</div></section>`).join('');
+}
+function show(){$('board').classList.toggle('on',at%2===0);document.querySelectorAll('.slide').forEach((s,i)=>s.classList.toggle('on',at===i*2+1))}
+function go(d){if(!D)return;const n=Math.max(1,slides.length*2);at+=d;if(at>=n){at=0;round++;build()}if(at<0)at=n-1;t=0;show()}
+function take(next){
+ const old=D;D=next;
+ if(!old||old.classes.length!==D.classes.length){rows();build();show()}
+ draw();
+ if(old)D.classes.forEach(k=>{const b=old.classes.find(x=>x.class_no===k.class_no);if(b&&k.total>b.total){const li=$('c'+k.class_no);li.classList.add('hit');setTimeout(()=>li.classList.remove('hit'),700)}});
+}
+async function load(){
+ try{
+  const r=await fetch(C.url+'/rest/v1/rpc/board',{method:'POST',headers:{apikey:C.key,'Content-Type':'application/json'},body:JSON.stringify({p_grade:C.grade})});
+  if(!r.ok)throw 0;const d=await r.json();take(d);
+  $('note').textContent=d.growth_class?`이달의 성장 학급: ${d.growth_class}반`:'함께 채워 가는 100칸';
+  try{localStorage.setItem('board',JSON.stringify({d,at:Date.now()}))}catch{}
+ }catch{
+  let c=null;try{c=JSON.parse(localStorage.getItem('board'))}catch{}
+  if(!D&&c)take(c.d);
+  $('note').textContent=D?`연결이 끊겨 마지막 자료를 보여 줍니다${c?' ('+new Date(c.at).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})+')':''}`:'자료를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.';
+ }
+}
+function sort(m){mode=m;$('byCount').setAttribute('aria-pressed',m==='count');$('byClass').setAttribute('aria-pressed',m!=='count');if(D)draw()}
+const label=()=>$('pause').textContent=run?'멈춤':'이어서 보기';
+$('byCount').onclick=()=>sort('count');$('byClass').onclick=()=>sort('class');
+$('prev').onclick=()=>go(-1);$('next').onclick=()=>go(1);$('pause').onclick=()=>{run=!run;label()};
+$('full').onclick=()=>{const w=$('wrap'),r=w.requestFullscreen&&w.requestFullscreen();if(r)r.catch(()=>{$('say').textContent='전체 화면을 열 수 없어요. 키보드의 F11을 눌러 주세요.'})};
+addEventListener('keydown',e=>{if($('info').open)return;if(e.key==='ArrowRight')go(1);if(e.key==='ArrowLeft')go(-1)});
+let last=performance.now();
+setInterval(()=>{const now=performance.now(),dt=Math.min(2,(now-last)/1000);last=now;if(!D)return;if(run&&!$('info').open)t+=dt;const len=at%2?slides[(at-1)/2].sec:D.board_seconds;$('bar').firstChild.style.width=Math.min(100,t/len*100)+'%';if(t>=len)go(1)},200);
+load();setInterval(load,60000);label();
+}</script></body></html>
