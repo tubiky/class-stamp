@@ -51,7 +51,7 @@ const ls=k=>{try{return localStorage.getItem(k)}catch{return null}},lset=(k,v)=>
 const box=()=>ls('remember')==='0'?sessionStorage:localStorage;
 const store={getItem:k=>{try{return box().getItem(k)}catch{return null}},setItem:(k,v)=>{try{box().setItem(k,v)}catch{}},removeItem:k=>{try{localStorage.removeItem(k);sessionStorage.removeItem(k)}catch{}}};
 const sb=supabase.createClient(C.url,C.key,{auth:{storage:store,detectSessionInUrl:false}});
-let me=null,uid=null,classes=[],items={},settings=null,tab='give',target,period,timer;
+let me=null,uid=null,classes=[],items={},settings=null,tab='give',target,period,picked=0,timer;
 
 const ko=e=>{const s=e?.message||String(e);
  if(/[가-힣]/.test(s))return s;
@@ -110,10 +110,10 @@ function waiting(t){
 async function logout(){await sb.auth.signOut({scope:'local'});me=null;lset('since',null);login()}
 
 /* 스탬프 주기 */
-function nowPeriod(){const n=new Date(),x=n.getHours()*60+n.getMinutes()+10;let p=1;C.periods.forEach((s,i)=>{const[h,mi]=s.split(':').map(Number);if(x>=h*60+mi)p=i+1});return p}
+function nowPeriod(){const n=new Date(),x=n.getHours()*60+n.getMinutes()+5;let p=1;C.periods.forEach((s,i)=>{const[h,mi]=s.split(':').map(Number);if(x>=h*60+mi)p=i+1});return p}
 async function give(){
  const teach=me.position!=='vice'||me.is_admin;
- period=period||nowPeriod();
+ if(Date.now()-picked>15*6e4)period=nowPeriod(); // 직접 고른 교시는 15분 동안 유지
  const[a,b]=await Promise.all([teach&&target!==undefined?rpc('today_status',{p_class_id:target,p_period:period}):[],me.is_homeroom?rpc('today_status',{p_class_id:me.class_id}):[]]);
  const done=(l,c)=>l.find(x=>x.item===c);
  const btn=(c,l,tg)=>{const d=done(l,c);return `<button class="${d?'':'go'}" data-give="${c}" data-t="${tg??''}" ${d?'disabled':''}>${esc(items[c].name)}<small>${d?`지급함 (${esc(d.teacher_name)})`:`+${f(items[c].amount)}개`}</small></button>`};
@@ -124,7 +124,7 @@ async function give(){
  <p class="sub" style="margin-top:12px">착석: 들어갔을 때 모두 앉아 있음<br>자리 지킴: 이유 없이 나간 학생이 없음. 말하고 화장실에 다녀온 경우는 괜찮습니다.</p>`}</section>`:''}
  ${me.is_homeroom?`<section><h2>우리 반 (${cls(me.class_id)})</h2><div class="big three">${['attend','uniform','clean'].map(c=>btn(c,b,me.class_id)).join('')}</div></section>`:''}
  <section><h2>특별 스탬프 +${f(items.special.amount)}개</h2><form id="sp"><label for="sc">학급</label><select id="sc" required>${clsOpts()}</select><label for="sr">사유</label><input id="sr" maxlength="60" required placeholder="예: 체육대회 뒷정리를 함께함"><p class="sub" style="margin-top:6px">학생 이름은 쓰지 마세요. 한 학급은 한 달에 2번까지 받습니다.</p><button class="go">지급하기</button></form></section>`;
- m.querySelectorAll('[data-p]').forEach(x=>x.onclick=()=>{period=+x.dataset.p;act(x,give)});
+ m.querySelectorAll('[data-p]').forEach(x=>x.onclick=()=>{period=+x.dataset.p;picked=Date.now();act(x,give)});
  m.querySelectorAll('[data-c]').forEach(x=>x.onclick=()=>{target=x.dataset.c?+x.dataset.c:null;act(x,give)});
  m.querySelectorAll('[data-give]').forEach(x=>x.onclick=()=>send(x,x.dataset.give,x.dataset.t?+x.dataset.t:null));
  $('sp').onsubmit=e=>{e.preventDefault();send(e.submitter,'special',+$('sc').value,$('sr').value)};
@@ -204,6 +204,8 @@ function edit(t,all){
   try{await rpc('decide_teacher',{p_user:t.user_id,p_status:st,...p,p_is_admin:$('ad').value==='1'})}catch(x){d.close();throw x}
   d.close();toast('저장했습니다.');if(t.user_id===uid)await start();else await admin()})};
 }
+
+addEventListener('visibilitychange',()=>{if(!document.hidden&&me&&tab==='give'&&$('sr')&&!$('sr').value&&!$('ask').open&&Date.now()-picked>15*6e4&&nowPeriod()!==period)act(null,give)});
 
 /* 시작 */
 const TABS={give:['주기',give,()=>true],deduct:['삭감',deduct,()=>me.position!=='none'],room:['우리 반',room,()=>me.is_homeroom],mine:['내 기록',mine,()=>true],admin:['관리',admin,()=>me.is_admin]};
