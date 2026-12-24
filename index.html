@@ -117,7 +117,7 @@ function draw(){
  $('pot').textContent=f(D.pot)+'/'+D.pot_goal/10;
  $('dots').innerHTML=Array.from({length:D.pot_goal/10},(_,i)=>`<i style="--p:${Math.max(0,Math.min(1,D.pot/10-i))*100}%"></i>`).join('');
  list.forEach((k,i)=>{
-  const li=$('c'+k.class_no),q=s=>li.querySelector(s),r=o.findIndex(x=>x.total===k.total)+1,done=Math.floor(k.total/G),low=ps.find(p=>p.low===k),up=ps.find(p=>p.up===k);
+  const li=$('c'+k.class_no),q=s=>li.querySelector(s),r=o.findIndex(x=>x.total===k.total)+1,done=Math.max(0,Math.floor(k.total/G)),low=ps.find(p=>p.low===k),up=ps.find(p=>p.up===k);
   const v=Math.max(0,k.total>0&&k.total%G===0?100:k.total%G/G*100),to=`translateY(${i*100}%)`;
   if(li.style.transform&&li.style.transform!==to){li.classList.add('move');setTimeout(()=>li.classList.remove('move'),1300)}
   li.style.transform=to;
